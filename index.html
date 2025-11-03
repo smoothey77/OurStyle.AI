@@ -1,0 +1,1598 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Prototipe OurStyle.AI (3D Realistis & Dapat Disesuaikan)</title>
+    
+<script src="https://cdn.tailwindcss.com"></script>
+    
+<script type="module" src="https://unpkg.com/ionicons@5.5.2/dist/ionicons/ionicons.esm.js"></script>
+    <script nomodule src="https://unpkg.com/ionicons@5.5.2/dist/ionicons/ionicons.js"></script>
+    
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+    <style>
+        /* Menggunakan font Inter */
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        /* Style untuk loading spinner */
+        .spinner {
+            border: 4px solid rgba(0, 0, 0, 0.1);
+            border-top-color: #ec4899; /* Pink */
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            to {
+                transform: rotate(360deg);
+            }
+        }
+        /* Transisi */
+        .transition-all {
+            transition: all 0.3s ease-in-out;
+        }
+        /* Style untuk Alert Box */
+        #alert-box {
+            z-index: 1000;
+            top: 1rem;
+            left: 50%;
+            transform: translateX(-50%);
+        }
+        /* Style kustom untuk slider 3D */
+        input[type=range] {
+            -webkit-appearance: none;
+            width: 100%;
+            height: 4px;
+            background: #fbcde8; /* Pink-200 */
+            border-radius: 2px;
+            cursor: pointer;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 14px;
+            width: 14px;
+            border-radius: 50%;
+            background: #db2777; /* Pink-600 */
+            cursor: pointer;
+            box-shadow: 0 0 4px rgba(0, 0, 0, 0.4);
+        }
+    </style>
+</head>
+<body class="bg-pink-50 min-h-screen flex items-center justify-center p-4 relative">
+
+    <!-- Custom Alert Box -->
+<div id="alert-box" class="fixed hidden transition-all duration-300 ease-in-out p-4 rounded-lg shadow-xl max-w-sm w-11/12 text-sm" role="alert">
+        <div class="flex items-center">
+            <ion-icon id="alert-icon" name="information-circle" class="text-xl mr-2"></ion-icon>
+            <span id="alert-message" class="font-medium"></span>
+        </div>
+    </div>
+    
+    <div class="bg-white w-full max-w-md mx-auto rounded-2xl shadow-xl overflow-hidden">
+        
+        <!-- Header -->
+<header class="bg-gradient-to-r from-pink-500 to-rose-600 p-6">
+            <h1 class="text-white text-3xl font-bold text-center">OurStyle.AI</h1>
+            <p class="text-white text-center text-sm opacity-90 mt-1">Solusi Cerdas Gaya Anda</p>
+            
+<!-- User ID Display for Firestore Security Rules -->
+<p class="text-white text-center text-[10px] mt-2 opacity-70">
+                ID Pengguna: <span id="user-id-display">Memuat...</span>
+            </p>
+        </header>
+
+        <!-- Main Content Area -->
+<main class="p-6 md:p-8">
+
+            <!-- Step: Welcome -->
+<section id="step-welcome" class="text-center py-16">
+                <h2 class="text-5xl font-extrabold text-rose-600 mb-6">OurStyle.AI</h2>
+                <p class="text-gray-600 mb-8">Selamat datang! Mari mulai pencocokan gaya virtual Anda.</p>
+                <button id="start-button" class="w-full bg-pink-500 hover:bg-pink-600 text-white font-bold py-4 px-6 rounded-xl shadow-lg transition-all transform hover:scale-[1.01]">
+                    <ion-icon name="arrow-forward-circle-outline" class="text-xl mr-2"></ion-icon>
+                    Mulai Pindai Tubuh
+                </button>
+            </section>
+
+            <!-- Step 1: Camera Scan -->
+<section id="step-1" class="text-center hidden">
+                <h2 class="text-xl font-semibold text-gray-800 mb-2">Pindai Ukuran Tubuh</h2>
+                <p class="text-gray-600 mb-6">Posisikan diri Anda di depan kamera untuk pindaian.</p>
+                
+                <!-- Camera Viewport and Overlay -->
+                <div id="camera-container" class="relative w-full aspect-square bg-gray-900 rounded-xl overflow-hidden mb-6 shadow-inner border-4 border-pink-300">
+                    <video id="webcam-video" class="w-full h-full object-cover" autoplay playsinline></video>
+                    
+                    <!-- Hidden Canvas for Capture -->
+<canvas id="scan-canvas" class="absolute inset-0 hidden"></canvas> 
+                    
+                    <!-- Countdown Overlay -->
+                    <div id="countdown-overlay" class="absolute inset-0 flex items-center justify-center bg-black bg-opacity-50 hidden">
+                        <span id="countdown-text" class="text-white text-9xl font-extrabold">3</span>
+                    </div>
+
+                    <!-- Alignment Grid -->
+                    <div class="absolute inset-0 flex items-center justify-center pointer-events-none">
+                        <ion-icon name="grid-outline" class="text-white text-opacity-30 text-8xl"></ion-icon>
+                    </div>
+                </div>
+
+                <button id="scan-button" class="w-full bg-pink-500 hover:bg-pink-600 text-white font-bold py-3 px-6 rounded-lg shadow-md transition-all">
+                    <ion-icon name="camera-outline" class="mr-2"></ion-icon>
+                    Ambil Pindaian
+                </button>
+                <button id="cancel-scan-button" class="w-full mt-3 bg-gray-400 hover:bg-gray-500 text-white font-bold py-3 px-6 rounded-lg shadow-md transition-all">
+                    Batal
+                </button>
+            </section>
+
+            <!-- Loading: Scan Processing -->
+<section id="loading-scan" class="hidden text-center py-12">
+                <div class="spinner w-12 h-12 border-4 border-gray-200 rounded-full mx-auto"></div>
+                <p class="text-gray-600 mt-4 font-medium">Memproses dan membuat model 3D...</p>
+                <p class="text-gray-500 text-sm">Ini mungkin memakan waktu beberapa detik.</p>
+            </section>
+
+            <!-- Step: Home (3D Silhouette and Features) -->
+<section id="step-home" class="hidden">
+                <h2 id="feature-title" class="text-2xl font-bold text-gray-800 mb-6 text-center">Sesuaikan Siluet Tubuh Anda</h2>
+                
+                <!-- 3D Silhouette Container (Canvas) -->
+                <div id="silhouette-container" class="bg-gray-800 rounded-xl mb-6 shadow-inner border-4 border-pink-500 relative flex items-center justify-center">
+                    
+                    <!-- THREE.JS Canvas will be injected here -->
+<div id="three-container" class="w-full h-80 rounded-lg"></div>
+                    
+                    <div class="absolute bottom-0 left-0 right-0 text-center text-sm font-semibold text-gray-700 p-2 bg-white bg-opacity-70 rounded-b-xl">
+                        Siluet 3D Tubuh Terdeteksi & Disesuaikan
+                    </div>
+                </div>
+
+                
+                <!-- 3D Detailed Control Sliders -->
+<div class="bg-gray-100 p-4 rounded-xl mb-4">
+                    <h4 class="text-sm font-bold mb-3 text-gray-700">Penyesuaian Ukuran Tubuh Detail</h4>
+                    <div class="space-y-3">
+                        <!-- Tinggi (Height) -->
+                        <div>
+                            <label for="3d-height-slider" class="block text-xs font-medium text-gray-600">Tinggi Badan (m)</label>
+                            <input type="range" id="3d-height-slider" min="1.50" max="2.00" value="1.70" step="0.01" class="w-full">
+                            <span id="3d-height-value" class="text-xs text-pink-600">1.70 m</span>
+                        </div>
+                        <!-- Lingkar Dada (Chest) -->
+                        <div>
+                            <label for="3d-chest-slider" class="block text-xs font-medium text-gray-600">Lingkar Dada (cm)</label>
+                            <input type="range" id="3d-chest-slider" min="70" max="130" value="95" step="1" class="w-full">
+                            <span id="3d-chest-value" class="text-xs text-pink-600">95 cm</span>
+                        </div>
+                        <!-- Lingkar Pinggang (Waist) -->
+                        <div>
+                            <label for="3d-waist-slider" class="block text-xs font-medium text-gray-600">Lingkar Pinggang (cm)</label>
+                            <input type="range" id="3d-waist-slider" min="50" max="110" value="70" step="1" class="w-full">
+                            <span id="3d-waist-value" class="text-xs text-pink-600">70 cm</span>
+                        </div>
+                        <!-- Lingkar Pinggul (Hips) -->
+                        <div>
+                            <label for="3d-hips-slider" class="block text-xs font-medium text-gray-600">Lingkar Pinggul (cm)</label>
+                            <input type="range" id="3d-hips-slider" min="80" max="140" value="100" step="1" class="w-full">
+                            <span id="3d-hips-value" class="text-xs text-pink-600">100 cm</span>
+                        </div>
+                    </div>
+                    <p class="text-xs text-gray-500 mt-2 text-center italic">Geser di area siluet untuk memutar model 3D.</p>
+                </div>
+                
+
+<button id="re-scan-button" class="w-full bg-orange-400 hover:bg-orange-500 text-white font-bold py-2 px-6 rounded-lg shadow-md transition-all mb-8">
+                    <ion-icon name="camera-outline" class="mr-2"></ion-icon>
+                    Pindai Ulang Ukuran Tubuh
+                </button>
+
+                <!-- Feature Buttons -->
+<div id="feature-buttons-container" class="flex justify-around items-start text-center mb-8">
+                    
+                    
+<button id="btn-show-pakaian" class="feature-button group" data-target="container-pakaian">
+                        <div class="w-16 h-16 bg-pink-100 text-pink-600 rounded-full flex items-center justify-center shadow-md transition-all group-hover:bg-pink-600 group-hover:text-white group-hover:shadow-lg transform group-hover:scale-110">
+                            <ion-icon name="shirt-outline" class="text-3xl"></ion-icon>
+                        </div>
+                        <span class="mt-2 block text-sm font-medium text-gray-700 group-hover:text-pink-600">Pakaian</span>
+                    </button>
+
+                    
+<button id="btn-show-makeup" class="feature-button group" data-target="container-makeup">
+                        <div class="w-16 h-16 bg-fuchsia-100 text-fuchsia-600 rounded-full flex items-center justify-center shadow-md transition-all group-hover:bg-fuchsia-600 group-hover:text-white group-hover:shadow-lg transform group-hover:scale-110">
+                            <ion-icon name="sparkles-outline" class="text-3xl"></ion-icon>
+                        </div>
+                        <span class="mt-2 block text-sm font-medium text-gray-700 group-hover:text-fuchsia-600">Make Up</span>
+                    </button>
+
+                    
+<button id="btn-show-lemari" class="feature-button group" data-target="container-lemari">
+                        <div class="w-16 h-16 bg-rose-100 text-rose-600 rounded-full flex items-center justify-center shadow-md transition-all group-hover:bg-rose-600 group-hover:text-white group-hover:shadow-lg transform group-hover:scale-110">
+                            <ion-icon name="albums-outline" class="text-3xl"></ion-icon>
+                        </div>
+                        <span class="mt-2 block text-sm font-medium text-gray-700 group-hover:text-rose-600">Lemari</span>
+                    </button>
+                </div>
+                
+                <!-- Back Button for Features -->
+<button id="btn-back-to-features" class="hidden w-full bg-gray-500 hover:bg-gray-600 text-white font-bold py-2 px-6 rounded-lg shadow-md transition-all mb-4">
+                    <ion-icon name="arrow-back-outline" class="mr-2"></ion-icon>
+                    Kembali ke Fitur
+                </button>
+
+                <!-- Feature Content Sections -->
+<div id="feature-content-container">
+                    
+                    <!-- Pakaian Feature -->
+<div id="container-pakaian" class="feature-content bg-white p-4 rounded-xl shadow-lg border border-pink-100 hidden">
+                        
+<h3 class="flex justify-between items-center text-xl font-semibold text-pink-700">
+                            Pencocokan Ukuran Pakaian
+                            <ion-icon name="shirt-outline" class="text-2xl"></ion-icon>
+                        </h3>
+                        
+                        
+<div id="feature-pakaian" class="pt-4 mt-2 border-t">
+                            <div class="flex border-b mb-4">
+                                <button id="tab-link" class="flex-1 py-2 font-medium text-pink-600 border-b-2 border-pink-600">
+                                    <ion-icon name="link-outline" class="mr-1"></ion-icon> Link Toko
+                                </button>
+                                <button id="tab-foto" class="flex-1 py-2 font-medium text-gray-500">
+                                    <ion-icon name="image-outline" class="mr-1"></ion-icon> Foto Pakaian
+                                </button>
+                            </div>
+                            
+<div id="input-link">
+                                <p class="text-gray-600 text-sm mb-2">Tempel link dari Shopee atau Tokopedia:</p>
+                                <input type="url" placeholder="https://www.tokopedia.com/..." class="w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-pink-400 mb-3">
+                                <button id="process-link-button" class="w-full bg-pink-500 hover:bg-pink-600 text-white font-bold py-3 px-6 rounded-lg shadow-md transition-all">
+                                    Analisis Pakaian
+                                </button>
+                            </div>
+                            
+<div id="input-foto" class="hidden">
+                                <p class="text-gray-600 text-sm mb-2">Upload foto pakaian yang jelas:</p>
+                                <input type="file" class="w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-pink-50 file:text-pink-600 hover:file:bg-pink-100 mb-3">
+                                <button id="process-foto-button" class="w-full bg-pink-500 hover:bg-pink-600 text-white font-bold py-3 px-6 rounded-lg shadow-md transition-all">
+                                    Analisis Foto
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Make Up Feature -->
+<div id="container-makeup" class="feature-content bg-white p-4 rounded-xl shadow-lg border border-fuchsia-100 hidden">
+                        
+<h3 class="flex justify-between items-center text-xl font-semibold text-fuchsia-700">
+                            Pencocokan Make Up Virtual
+                            <ion-icon name="sparkles-outline" class="text-2xl"></ion-icon>
+                        </h3>
+                        
+                        
+<div id="feature-makeup" class="pt-4 mt-2 border-t">
+                            <p class="text-center text-gray-600 mb-6">Klik brand di bawah ini untuk mencoba Virtual Try-On!</p>
+                            <div class="grid grid-cols-2 gap-4">
+                                
+<button data-brand="Make Over" data-url="https://share.google/q6X2pjqx0rSKQE2Kt" class="brand-button w-full bg-gray-800 hover:bg-gray-900 text-white font-bold py-3 px-4 rounded-lg shadow-md transition-all">
+                                    Make Over
+                                </button>
+                                
+<button data-brand="Wardah" data-url="https://share.google/Ot6DlD4BoSikab0mz" class="brand-button w-full bg-emerald-300 hover:bg-emerald-400 text-emerald-900 font-bold py-3 px-4 rounded-lg shadow-md transition-all">
+                                    Wardah
+                                </button>
+                                
+<button data-brand="L'Oréal Paris" data-url="https://share.google/cqSuiFWQVJOmNdJno" class="brand-button w-full bg-red-600 hover:bg-red-700 text-white font-bold py-3 px-4 rounded-lg shadow-md transition-all">
+                                    L'Oréal Paris
+                                </button>
+                                
+<button data-brand="Maybelline" data-url="https://share.google/KXI0s7MuUkw5Wtw59" class="brand-button w-full bg-rose-400 hover:bg-rose-500 text-white font-bold py-3 px-4 rounded-lg shadow-md transition-all">
+                                    Maybelline
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Lemari (Wardrobe) Feature -->
+<div id="container-lemari" class="feature-content bg-white p-4 rounded-xl shadow-lg border border-rose-100 hidden">
+                        
+<h3 class="flex justify-between items-center text-xl font-semibold text-rose-700">
+                            Lemari Pakaian Saya
+                            <ion-icon name="albums-outline" class="text-2xl"></ion-icon>
+                        </h3>
+                        
+                        
+<div id="feature-lemari" class="pt-4 mt-2 border-t">
+                            
+<div class="mb-6 p-4 bg-gray-50 rounded-lg border">
+                                <h4 class="text-lg font-semibold text-gray-700 mb-3">Tambah Item Baru</h4>
+                                <p class="text-gray-600 text-sm mb-2">Tempel link produk yang valid (misalnya dari Tokopedia):</p>
+                                <input id="wardrobe-link-input" type="url" placeholder="https://www.tokopedia.com/..." class="w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-pink-400 mb-3">
+                                
+<p class="text-xs text-gray-500 text-center mb-3">
+                                    Contoh: <span class="font-mono bg-gray-100 text-gray-700 px-1 rounded-sm text-[11px]">https://tokopedia.com/example/item-123</span>
+                                </p>
+
+                                
+<div id="category-select-container" class="mt-4 mb-3">
+                                    <p class="text-gray-600 text-sm mb-2 font-medium">Pilih Kategori:</p>
+                                    <div class="flex flex-wrap gap-2">
+                                        <button class="category-select-btn flex-1 bg-gray-200 text-gray-700 py-2 px-3 rounded-lg text-sm font-medium transition-all hover:bg-gray-300" data-category="Baju">Baju</button>
+                                        <button class="category-select-btn flex-1 bg-gray-200 text-gray-700 py-2 px-3 rounded-lg text-sm font-medium transition-all hover:bg-gray-300" data-category="Celana">Celana</button>
+                                        <button class="category-select-btn flex-1 bg-gray-200 text-gray-700 py-2 px-3 rounded-lg text-sm font-medium transition-all hover:bg-gray-300" data-category="Rok">Rok</button>
+                                        <button class="category-select-btn flex-1 bg-gray-200 text-gray-700 py-2 px-3 rounded-lg text-sm font-medium transition-all hover:bg-gray-300" data-category="Hijab">Hijab</button>
+                                        <button class="category-select-btn flex-1 bg-gray-200 text-gray-700 py-2 px-3 rounded-lg text-sm font-medium transition-all hover:bg-gray-300" data-category="Sepatu">Sepatu</button>
+                                        <button class="category-select-btn flex-1 bg-gray-200 text-gray-700 py-2 px-3 rounded-lg text-sm font-medium transition-all hover:bg-gray-300" data-category="Tas">Tas</button>
+                                        <button class="category-select-btn flex-1 bg-gray-200 text-gray-700 py-2 px-3 rounded-lg text-sm font-medium transition-all hover:bg-gray-300" data-category="Aksesoris">Aksesoris</button>
+                                    </div>
+                                </div>
+                                
+                                <button id="btn-add-item" class="w-full bg-rose-500 hover:bg-rose-600 text-white font-bold py-2 px-4 rounded-lg shadow-md transition-all">
+                                    <ion-icon name="add-circle-outline" class="mr-1"></ion-icon>
+                                    Tambah ke Lemari
+                                </button>
+                            </div>
+
+                            <!-- NEW SECTION: Outfit Grouping Boxes (Draft) -->
+                            <div class="mt-6 mb-8 p-4 bg-rose-50 rounded-xl border border-rose-200">
+                                <h4 class="text-lg font-bold text-rose-700 mb-3">Kombinasi Pakaian Saya (Draft)</h4>
+                                <p class="text-sm text-gray-600 mb-4">Pilih item dari lemari di bawah untuk ditempatkan di kategori ini.</p>
+                                <div class="grid grid-cols-3 gap-3">
+                                    <!-- Baju -->
+                                    <div class="outfit-slot text-center p-3 rounded-lg border-2 border-dashed border-gray-400 bg-white shadow-sm hover:border-rose-400 transition-all cursor-pointer" data-category="Baju" id="slot-Baju">
+                                        <ion-icon name="shirt-outline" class="text-2xl text-gray-500"></ion-icon>
+                                        <p class="text-xs font-semibold text-gray-700">Baju</p>
+                                        <span class="slot-status text-[10px] text-pink-600">Kosong</span>
+                                    </div>
+                                    <!-- Celana atau Rok -->
+                                    <div class="outfit-slot text-center p-3 rounded-lg border-2 border-dashed border-gray-400 bg-white shadow-sm hover:border-rose-400 transition-all cursor-pointer" data-category="Bawah" id="slot-Bawah">
+                                        <!-- Using a generic icon for bottoms -->
+                                        <ion-icon name="cube-outline" class="text-2xl text-gray-500"></ion-icon> 
+                                        <p class="text-xs font-semibold text-gray-700">Celana/Rok</p>
+                                        <span class="slot-status text-[10px] text-pink-600">Kosong</span>
+                                    </div>
+                                    <!-- Sepatu -->
+                                    <div class="outfit-slot text-center p-3 rounded-lg border-2 border-dashed border-gray-400 bg-white shadow-sm hover:border-rose-400 transition-all cursor-pointer" data-category="Sepatu" id="slot-Sepatu">
+                                        <ion-icon name="walk-outline" class="text-2xl text-gray-500"></ion-icon>
+                                        <p class="text-xs font-semibold text-gray-700">Sepatu</p>
+                                        <span class="slot-status text-[10px] text-pink-600">Kosong</span>
+                                    </div>
+                                    <!-- Hijab -->
+                                    <div class="outfit-slot text-center p-3 rounded-lg border-2 border-dashed border-gray-400 bg-white shadow-sm hover:border-rose-400 transition-all cursor-pointer" data-category="Hijab" id="slot-Hijab">
+                                        <!-- Using a generic accessory/wrap icon -->
+                                        <ion-icon name="bandage-outline" class="text-2xl text-gray-500"></ion-icon>
+                                        <p class="text-xs font-semibold text-gray-700">Hijab</p>
+                                        <span class="slot-status text-[10px] text-pink-600">Kosong</span>
+                                    </div>
+                                    <!-- Tas -->
+                                    <div class="outfit-slot text-center p-3 rounded-lg border-2 border-dashed border-gray-400 bg-white shadow-sm hover:border-rose-400 transition-all cursor-pointer" data-category="Tas" id="slot-Tas">
+                                        <ion-icon name="bag-outline" class="text-2xl text-gray-500"></ion-icon>
+                                        <p class="text-xs font-semibold text-gray-700">Tas</p>
+                                        <span class="slot-status text-[10px] text-pink-600">Kosong</span>
+                                    </div>
+                                    <!-- Aksesoris -->
+                                    <div class="outfit-slot text-center p-3 rounded-lg border-2 border-dashed border-gray-400 bg-white shadow-sm hover:border-rose-400 transition-all cursor-pointer" data-category="Aksesoris" id="slot-Aksesoris">
+                                        <ion-icon name="diamond-outline" class="text-2xl text-gray-500"></ion-icon>
+                                        <p class="text-xs font-semibold text-gray-700">Aksesoris</p>
+                                        <span class="slot-status text-[10px] text-pink-600">Kosong</span>
+                                    </div>
+                                </div>
+                                
+                                <button id="btn-visualize-outfit" class="w-full bg-pink-500 hover:bg-pink-600 text-white font-bold py-2 px-4 rounded-lg shadow-md transition-all mt-4 disabled:opacity-50" disabled>
+                                    Visualisasikan Kombinasi (3D Try-On)
+                                </button>
+                            </div>
+                            
+                            
+<button id="btn-generate-outfits" class="w-full bg-fuchsia-500 hover:bg-fuchsia-600 text-white font-bold py-3 px-4 rounded-xl shadow-lg transition-all mb-4 disabled:opacity-50" disabled title="Tambahkan minimal 3 item untuk saran gaya.">
+                                ✨ Saran Kombinasi Gaya (Oleh Gemini AI)
+                            </button>
+
+                            
+<div class="flex flex-wrap gap-2 mb-4">
+                                <button class="wardrobe-tab flex-1 bg-rose-100 text-rose-700 py-2 px-3 rounded-lg text-sm font-medium">Semua Item</button>
+                                <!-- Tambahan Tab Filter jika diperlukan -->
+                            </div>
+
+                            <!-- Wardrobe Items Display -->
+<div id="wardrobe-content" class="grid grid-cols-3 gap-4 h-32 overflow-y-auto bg-gray-100 p-2 rounded-lg border border-dashed border-gray-300">
+                                
+<p id="wardrobe-status" class="col-span-3 text-center text-gray-500 text-sm py-4">Memuat item...</p>
+                            </div>
+
+                            <!-- Outfit Generation Results -->
+<div id="outfit-results" class="mt-6 border-t pt-4 hidden">
+                                <h4 class="text-xl font-bold text-gray-800 mb-4">Saran Kombinasi Gemini ✨</h4>
+                                <div id="outfit-list" class="space-y-4">
+                                    <!-- Gemini outfits will be injected here -->
+</div>
+                                <div id="outfit-loading" class="hidden text-center py-4">
+                                    <div class="spinner w-8 h-8 border-4 border-gray-200 rounded-full mx-auto mb-2"></div>
+                                    <p class="text-gray-600 text-sm">Gemini sedang menyusun gaya...</p>
+                                </div>
+                            </div>
+
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Loading: Match Processing -->
+<section id="loading-match" class="hidden text-center py-12">
+                <div class="spinner w-12 h-12 border-4 border-gray-200 rounded-full mx-auto"></div>
+                <p class="text-gray-600 mt-4 font-medium">Menganalisis & Mencocakan...</p>
+                <p class="text-gray-500 text-sm">AI kami sedang bekerja.</p>
+            </section>
+
+            <!-- Step: Match Result -->
+<section id="step-match-result" class="hidden">
+                <h2 class="text-xl font-semibold text-gray-800 mb-4 text-center">Hasil Pencocokan</h2>
+
+                <!-- Virtual Try-On Mockup -->
+<div class="bg-gray-200 rounded-lg p-4 mb-6 flex justify-center items-center h-64 relative">
+                     
+<!-- Placeholder for Actual Try-On -->
+<div class="absolute inset-0 flex items-center justify-center text-center text-gray-600 text-lg">
+                        <p>Simulasi Virtual Try-On<br>Anda dengan Pakaian Pilihan.</p>
+                    </div>
+                </div>
+
+                <!-- Match Result Feedback -->
+<div class="bg-pink-50 border-l-4 border-pink-500 p-4 rounded-lg">
+                    <h3 class="font-bold text-pink-800 text-lg">Pakaian Cocok!</h3>
+                    <p class="text-pink-700">Analisis kami menunjukkan pakaian ini memiliki <span class="font-bold">kecocokan 95%</span> dengan ukuran tubuh Anda.</p>
+                </div>
+
+                <button id="reset-button" class="w-full bg-gray-500 hover:bg-gray-600 text-white font-bold py-3 px-6 rounded-lg shadow-md transition-all mt-6">
+                    Coba Pakaian Lain
+                </button>
+            </section>
+
+        </main>
+    </div>
+
+    <script type="module">
+        // Import Firebase modules
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, setPersistence, browserLocalPersistence } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, query, addDoc, onSnapshot, setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // --- Global Variables & Firebase Initialization ---
+        
+        // Global Vars for Firestore (MANDATORY use from Canvas environment)
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : {};
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+        // Firebase instances
+        let db;
+        let auth;
+        let userId = 'anon'; // Default until authenticated
+        let isFirebaseReady = false;
+        
+        // Global variable to hold wardrobe data
+        let wardrobeItems = []; 
+        let selectedCategory = null; 
+        const geminiApiKey = ""; // API key for Gemini
+        
+        // Camera Stream variable
+        let mediaStream = null;
+
+        // --- THREE.JS Variables ---
+        let scene, camera, renderer, bodyMesh;
+        const threeContainer = document.getElementById('three-container');
+        // Global object to hold references to individual body parts for scaling
+        let bodyParts = {}; 
+        
+        // Base proportions for positioning (in abstract units)
+        const BASE_HEAD_RADIUS = 0.12;
+        const BASE_TORSO_H = 0.45;
+        const BASE_WAIST_H = 0.15;
+        const BASE_HIPS_H = 0.3;
+        const BASE_BODY_H = BASE_TORSO_H + BASE_WAIST_H + BASE_HIPS_H;
+        // Total height of the mesh when all initial geometry is set
+        const BASE_MESH_HEIGHT = BASE_HEAD_RADIUS * 2 + BASE_BODY_H; 
+
+
+        // --- Custom Notification Functions (Replaces alert/confirm) ---
+
+        const alertBox = document.getElementById('alert-box');
+        const alertMessageElement = document.getElementById('alert-message'); 
+        const alertIcon = document.getElementById('alert-icon');
+        let alertTimeout;
+
+        function alertMessage(message, type = 'info') {
+            clearTimeout(alertTimeout);
+            
+            // Set style based on type
+            let bgColor, textColor, iconName;
+            switch (type) {
+                case 'success':
+                    bgColor = 'bg-green-100 border-green-400';
+                    textColor = 'text-green-700';
+                    iconName = 'checkmark-circle';
+                    break;
+                case 'error':
+                    bgColor = 'bg-red-100 border-red-400';
+                    textColor = 'text-red-700';
+                    iconName = 'close-circle';
+                    break;
+                case 'warn':
+                    bgColor = 'bg-yellow-100 border-yellow-400';
+                    textColor = 'text-yellow-700';
+                    iconName = 'warning';
+                    break;
+                default:
+                    bgColor = 'bg-pink-100 border-pink-400';
+                    textColor = 'text-pink-700';
+                    iconName = 'information-circle';
+            }
+            
+            alertBox.className = `fixed transition-all duration-300 ease-in-out p-4 rounded-lg shadow-xl max-w-sm w-11/12 text-sm border-l-4 ${bgColor}`;
+            alertIcon.name = iconName;
+            alertIcon.className = `text-xl mr-2 ${textColor}`;
+            alertMessageElement.textContent = message;
+            alertBox.classList.remove('hidden');
+
+            // Hide after 3 seconds
+            alertTimeout = setTimeout(() => {
+                alertBox.classList.add('hidden');
+            }, 3000);
+        }
+
+        // --- Camera and Scanning Functions ---
+
+        const webcamVideo = document.getElementById('webcam-video');
+        const scanCanvas = document.getElementById('scan-canvas');
+        const countdownOverlay = document.getElementById('countdown-overlay');
+        const countdownText = document.getElementById('countdown-text');
+        
+        let countdownTimer;
+
+        // Function to start the camera
+        async function startCamera() {
+            if (mediaStream) return; // Already running
+            
+            try {
+                // Access camera (facing mode 'user' for selfie camera)
+                mediaStream = await navigator.mediaDevices.getUserMedia({ 
+                    video: { facingMode: 'user' } 
+                });
+                webcamVideo.srcObject = mediaStream;
+                webcamVideo.play();
+                alertMessage('Kamera siap. Posisikan diri Anda.', 'info');
+            } catch (error) {
+                console.error("Gagal mengakses kamera:", error);
+                alertMessage('Gagal mengakses kamera. Pastikan Anda memberikan izin.', 'error');
+                showPage(stepWelcome); 
+            }
+        }
+
+        // Function to stop the camera
+        function stopCamera() {
+            if (mediaStream) {
+                mediaStream.getTracks().forEach(track => track.stop());
+                mediaStream = null;
+                webcamVideo.srcObject = null;
+                console.log("Kamera dihentikan.");
+            }
+        }
+
+        // Function to capture image and create 3D model (Simulated)
+        function captureAndCreateSilhouette() {
+            // 1. Stop camera
+            stopCamera();
+            
+            // 2. SIZE DETECTION SIMULATION (Using default slider values for initial state)
+            const initialMeasurements = {
+                height: parseFloat(document.getElementById('3d-height-slider').value),
+                chest: parseFloat(document.getElementById('3d-chest-slider').value),
+                waist: parseFloat(document.getElementById('3d-waist-slider').value),
+                hips: parseFloat(document.getElementById('3d-hips-slider').value)
+            };
+            
+            // 3. Initialize 3D model with simulated size
+            initialize3DModel(initialMeasurements);
+            
+            // Proceed to the next step
+            simulateLoading(loadingScan, stepHome, () => {
+                 alertMessage(`Model 3D dibuat! Tinggi: ${initialMeasurements.height}m.`, 'success');
+            }); 
+        }
+
+        // Function for 3-second countdown before capture
+        function startCaptureCountdown() {
+            let count = 3;
+            countdownText.textContent = count;
+            countdownOverlay.classList.remove('hidden');
+            scanButton.disabled = true;
+            cancelScanButton.disabled = true;
+
+            countdownTimer = setInterval(() => {
+                count--;
+                countdownText.textContent = count;
+                
+                if (count <= 0) {
+                    clearInterval(countdownTimer);
+                    countdownOverlay.classList.add('hidden');
+                    scanButton.disabled = false;
+                    cancelScanButton.disabled = false;
+                    captureAndCreateSilhouette();
+                }
+            }, 1000);
+        }
+
+        // --- THREE.JS Logic ---
+        
+        // Fungsi untuk membuat mesh tubuh geometris (siluet proporsional)
+        function createGeometricBodyMesh() { 
+            const material = new THREE.MeshPhongMaterial({ 
+                color: 0xdb2777, // Pink-600 base color
+                specular: 0x333333,
+                shininess: 80,
+                opacity: 0.9,
+                transparent: true,
+                onBeforeCompile: (shader) => {
+                    shader.fragmentShader = shader.fragmentShader.replace(
+                        '#include <dithering_fragment>',
+                        `
+                        #include <dithering_fragment>
+                        vec3 viewDirection = normalize(vViewPosition);
+                        float normalDotView = dot(normal, viewDirection);
+                        float fresnel = pow(1.0 - abs(normalDotView), 2.0); // Fresnel effect
+                        
+                        // Gradient from dark to bright on the sides
+                        vec3 sideColor = mix(vec3(0.1, 0.05, 0.08), vec3(0.5, 0.2, 0.3), fresnel);
+                        gl_FragColor.rgb = mix(gl_FragColor.rgb, sideColor, 0.7); // Blend the side color
+                        `
+                    );
+                }
+            });
+
+            const bodyMeshGroup = new THREE.Group();
+            bodyParts = {}; // Reset global parts references
+
+            const PI2 = 2 * Math.PI;
+            // Initial radii are abstract but proportional for better starting geometry
+            const INITIAL_R = 0.15; 
+
+            // 1. Head (Sphere)
+            const headGeo = new THREE.SphereGeometry(BASE_HEAD_RADIUS, 32, 32);
+            bodyParts.head = new THREE.Mesh(headGeo, material);
+            bodyMeshGroup.add(bodyParts.head);
+
+            // 2. Torso/Chest (Cylinder - Top of the body)
+            // Use radius from a typical 95cm chest circumference R = 95cm / (2*PI)
+            const chestR = (95 / 100) / PI2; 
+            const torsoGeo = new THREE.CylinderGeometry(chestR, chestR * 0.9, BASE_TORSO_H, 32); 
+            bodyParts.torso = new THREE.Mesh(torsoGeo, material);
+            bodyMeshGroup.add(bodyParts.torso);
+
+            // 3. Waist (Cylinder - Narrowest part)
+            const waistR = (70 / 100) / PI2;
+            const waistGeo = new THREE.CylinderGeometry(waistR, waistR, BASE_WAIST_H, 32);
+            bodyParts.waist = new THREE.Mesh(waistGeo, material);
+            bodyMeshGroup.add(bodyParts.waist);
+
+            // 4. Hips/Pelvis (Cylinder - Widest part)
+            const hipsR = (100 / 100) / PI2;
+            const hipsGeo = new THREE.CylinderGeometry(hipsR * 0.9, hipsR, BASE_HIPS_H, 32);
+            bodyParts.hips = new THREE.Mesh(hipsGeo, material);
+            bodyMeshGroup.add(bodyParts.hips);
+
+            // 5. Placeholder for Legs (Using a simple box, positioned below hips)
+            const legH = 0.9;
+            const legW = 0.4;
+            const legGeo = new THREE.BoxGeometry(legW, legH, legW * 0.8);
+            bodyParts.legs = new THREE.Mesh(legGeo, material);
+            bodyMeshGroup.add(bodyParts.legs);
+
+            // 6. Placeholder for Arms (Using simple cylinders)
+            const armR = 0.05;
+            const armH = 0.6;
+            const armGeo = new THREE.CylinderGeometry(armR, armR, armH, 16);
+            bodyParts.armL = new THREE.Mesh(armGeo, material);
+            bodyParts.armR = new THREE.Mesh(armGeo, material);
+            bodyMeshGroup.add(bodyParts.armL);
+            bodyMeshGroup.add(bodyParts.armR);
+
+            // Set initial positions based on their *base* heights
+            bodyParts.legs.position.y = legH / 2; // Legs start at floor (y=0)
+            
+            bodyParts.hips.position.y = legH + BASE_HIPS_H / 2;
+            bodyParts.waist.position.y = legH + BASE_HIPS_H + BASE_WAIST_H / 2;
+            bodyParts.torso.position.y = legH + BASE_HIPS_H + BASE_WAIST_H + BASE_TORSO_H / 2;
+            bodyParts.head.position.y = bodyParts.torso.position.y + BASE_TORSO_H / 2 + BASE_HEAD_RADIUS;
+
+            // Arm positions (approximate shoulder height)
+            const shoulderY = bodyParts.torso.position.y + BASE_TORSO_H / 2 - 0.05;
+            const shoulderOffset = chestR + armR; // Offset arms slightly wider than torso
+            bodyParts.armL.position.y = shoulderY - armH / 2;
+            bodyParts.armR.position.y = shoulderY - armH / 2;
+            bodyParts.armL.position.x = -shoulderOffset;
+            bodyParts.armR.position.x = shoulderOffset;
+            
+            // NOTE: We don't adjust initial position.y for the whole group here.
+            // It will be handled by updateModelDimensions for correct scaling and centering.
+            
+            return bodyMeshGroup;
+        }
+
+        function updateModelDimensions(measurements) {
+            if (!bodyParts || !bodyParts.torso) return;
+
+            const PI2 = 2 * Math.PI;
+            const TARGET_HEIGHT_M = measurements.height;
+            const bodyMeshGroup = bodyMesh; // The main group
+
+            // --- 1. Calculate and Apply Component Radii (Circumference) ---
+            
+            // Radii (in meters)
+            const chestR = (measurements.chest / 100) / PI2; 
+            const waistR = (measurements.waist / 100) / PI2;
+            const hipsR = (measurements.hips / 100) / PI2;
+
+            // Calculate current base radii from geometry (abstract starting size)
+            const baseChestR = bodyParts.torso.geometry.parameters.radiusTop;
+            const baseWaistR = bodyParts.waist.geometry.parameters.radiusTop;
+            const baseHipsR = bodyParts.hips.geometry.parameters.radiusBottom;
+
+            // Apply X/Z scaling factor based on input/base ratio
+            bodyParts.torso.scale.x = chestR / baseChestR;
+            bodyParts.torso.scale.z = chestR / baseChestR;
+            
+            bodyParts.waist.scale.x = waistR / baseWaistR;
+            bodyParts.waist.scale.z = waistR / baseWaistR;
+            
+            bodyParts.hips.scale.x = hipsR / baseHipsR;
+            bodyParts.hips.scale.z = hipsR / baseHipsR;
+
+            // Simple scaling for legs placeholder (make them proportional to hips)
+            bodyParts.legs.scale.x = hipsR / baseHipsR;
+            bodyParts.legs.scale.z = hipsR / baseHipsR;
+
+            // Arm scaling (simple proportional to chest width)
+            const armScaleFactor = chestR / baseChestR;
+            bodyParts.armL.scale.x = armScaleFactor;
+            bodyParts.armL.scale.z = armScaleFactor;
+            bodyParts.armR.scale.x = armScaleFactor;
+            bodyParts.armR.scale.z = armScaleFactor;
+
+            // --- 2. Calculate and Apply Vertical Scaling and Position ---
+            
+            // Vertical scaling is done on the entire group to match TARGET_HEIGHT_M
+            // We use the entire mesh's height from the base geometry setup as the reference.
+            
+            // Find current scaled height (before applying new global height scale)
+            const currentBbox = new THREE.Box3().setFromObject(bodyMeshGroup);
+            const currentTotalHeight = currentBbox.max.y - currentBbox.min.y;
+            
+            const totalHeightScaleFactor = TARGET_HEIGHT_M / currentTotalHeight;
+            
+            // Scale the entire group to the new height
+            bodyMeshGroup.scale.y = totalHeightScaleFactor;
+
+            // Also, reposition the arms based on the new scaled torso width/height
+            
+            const scaledChestR = chestR * totalHeightScaleFactor; 
+            const scaledArmR = bodyParts.armL.geometry.parameters.radiusTop * armScaleFactor * totalHeightScaleFactor;
+            const newShoulderOffset = scaledChestR * 1.5; // Maintain proportional distance
+            
+            // Since we scaled the group, the positions are also scaled. We adjust the arm's X position manually 
+            // relative to the scaled torso center.
+            
+            // Reset scale Y to 1 for components for complex repositioning
+            // bodyParts.hips.scale.y = 1; bodyParts.waist.scale.y = 1; ... (This is more complex)
+            
+            // Simpler approach: Rely on the group scaling for height, and adjust arm X/Z manually.
+            
+            bodyParts.armL.position.x = -newShoulderOffset;
+            bodyParts.armR.position.x = newShoulderOffset;
+
+
+            // --- 3. Final Positioning ---
+            
+            // Recalculate bounding box after all scaling to ensure the model sits exactly on the floor (Y=0)
+            const finalBbox = new THREE.Box3().setFromObject(bodyMeshGroup);
+            // Translate the mesh so its minimum Y (bottom of the feet) is at 0
+            bodyMeshGroup.position.y = -finalBbox.min.y;
+        }
+
+
+        function initialize3DModel(initialMeasurements) {
+            // Remove old renderer if exists
+            if (renderer) {
+                threeContainer.removeChild(renderer.domElement);
+                renderer.dispose();
+                renderer = null;
+            }
+
+            // Set size based on container
+            const width = threeContainer.clientWidth;
+            const height = threeContainer.clientHeight;
+
+            // 1. Scene
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x1f2937); // Dark blue-gray
+
+            // 2. Camera
+            camera = new THREE.PerspectiveCamera(60, width / height, 0.1, 1000);
+            camera.position.z = 3;
+            // Center the camera vertically based on a standard height
+            camera.position.y = initialMeasurements.height * 0.4; 
+
+            // 3. Renderer
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+            renderer.setSize(width, height);
+            renderer.setPixelRatio(window.devicePixelRatio);
+            threeContainer.appendChild(renderer.domElement);
+
+            // 4. Initialize body mesh
+            bodyMesh = createGeometricBodyMesh();
+            scene.add(bodyMesh);
+
+            // Apply initial detailed dimensions from scan/defaults
+            updateModelDimensions(initialMeasurements);
+            
+
+            // 5. Lighting
+            const ambientLight = new THREE.AmbientLight(0x404040, 3);
+            scene.add(ambientLight);
+
+            const directionalLight = new THREE.DirectionalLight(0xffffff, 2.5);
+            directionalLight.position.set(5, 5, 5).normalize();
+            scene.add(directionalLight);
+            
+            // 6. Setup Mouse/Touch Controls
+            setupMouseControls();
+
+            // 7. Setup UI Controls
+            setup3DControlsListeners(initialMeasurements);
+
+            // 8. Start animation loop
+            animate3D();
+        }
+
+        function animate3D() {
+            if (renderer && scene && camera) {
+                requestAnimationFrame(animate3D);
+                renderer.render(scene, camera);
+            }
+        }
+        
+        // Simple Mouse/Touch Controls for Rotation
+        function setupMouseControls() {
+            let isDragging = false;
+            let previousMousePosition = { x: 0, y: 0 };
+            const rotationSpeed = 0.005; // Slower rotation
+
+            const handleInteractionStart = (clientX, clientY) => {
+                isDragging = true;
+                previousMousePosition.x = clientX;
+                previousMousePosition.y = clientY;
+            };
+
+            const handleInteractionMove = (clientX, clientY) => {
+                if (!isDragging || !bodyMesh) return;
+
+                const deltaX = clientX - previousMousePosition.x;
+                
+                // Rotate the entire group around the Y-axis
+                bodyMesh.rotation.y += deltaX * rotationSpeed;
+                
+                previousMousePosition.x = clientX;
+                previousMousePosition.y = clientY;
+            };
+
+            const handleInteractionEnd = () => {
+                isDragging = false;
+            };
+            
+            threeContainer.addEventListener('mousedown', (e) => handleInteractionStart(e.clientX, e.clientY));
+            threeContainer.addEventListener('mousemove', (e) => handleInteractionMove(e.clientX, e.clientY));
+            threeContainer.addEventListener('mouseup', handleInteractionEnd);
+            threeContainer.addEventListener('mouseleave', handleInteractionEnd);
+
+            // Touch support
+            threeContainer.addEventListener('touchstart', (e) => {
+                e.preventDefault();
+                const touch = e.touches[0];
+                handleInteractionStart(touch.clientX, touch.clientY);
+            });
+            threeContainer.addEventListener('touchmove', (e) => {
+                e.preventDefault();
+                const touch = e.touches[0];
+                handleInteractionMove(touch.clientX, touch.clientY);
+            });
+            threeContainer.addEventListener('touchend', handleInteractionEnd);
+        }
+
+        function setup3DControlsListeners(initialMeasurements) {
+            const heightSlider = document.getElementById('3d-height-slider');
+            const chestSlider = document.getElementById('3d-chest-slider');
+            const waistSlider = document.getElementById('3d-waist-slider');
+            const hipsSlider = document.getElementById('3d-hips-slider');
+
+            const heightValue = document.getElementById('3d-height-value');
+            const chestValue = document.getElementById('3d-chest-value');
+            const waistValue = document.getElementById('3d-waist-value');
+            const hipsValue = document.getElementById('3d-hips-value');
+            
+            // Set initial slider values from simulated scan results
+            heightSlider.value = initialMeasurements.height;
+            chestSlider.value = initialMeasurements.chest;
+            waistSlider.value = initialMeasurements.waist;
+            hipsSlider.value = initialMeasurements.hips;
+            
+            heightValue.textContent = `${initialMeasurements.height.toFixed(2)} m`;
+            chestValue.textContent = `${initialMeasurements.chest} cm`;
+            waistValue.textContent = `${initialMeasurements.waist} cm`;
+            hipsValue.textContent = `${initialMeasurements.hips} cm`;
+
+
+            const updateAndDisplay = () => {
+                const newMeasurements = {
+                    height: parseFloat(heightSlider.value),
+                    chest: parseFloat(chestSlider.value),
+                    waist: parseFloat(waistSlider.value),
+                    hips: parseFloat(hipsSlider.value)
+                };
+
+                updateModelDimensions(newMeasurements);
+                
+                heightValue.textContent = `${newMeasurements.height.toFixed(2)} m`;
+                chestValue.textContent = `${newMeasurements.chest} cm`;
+                waistValue.textContent = `${newMeasurements.waist} cm`;
+                hipsValue.textContent = `${newMeasurements.hips} cm`;
+            };
+
+            // Attach listeners to all sliders
+            heightSlider.addEventListener('input', updateAndDisplay);
+            chestSlider.addEventListener('input', updateAndDisplay);
+            waistSlider.addEventListener('input', updateAndDisplay);
+            hipsSlider.addEventListener('input', updateAndDisplay);
+        }
+        
+        // --- Firebase Initialization Function ---
+
+        async function initializeFirebase() {
+            try {
+                if (Object.keys(firebaseConfig).length === 0) {
+                    console.error("Firebase config is missing. Cannot initialize Firestore.");
+                    document.getElementById('user-id-display').textContent = 'Error: No Config';
+                    return;
+                }
+
+                const app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+                setLogLevel('Debug'); 
+
+                await setPersistence(auth, browserLocalPersistence);
+
+                await new Promise((resolve) => {
+                    if (initialAuthToken) {
+                        signInWithCustomToken(auth, initialAuthToken).then(() => resolve()).catch(error => {
+                            console.error("Error signing in with custom token. Attempting anonymous sign-in.", error);
+                            signInAnonymously(auth).then(() => resolve());
+                        });
+                    } else {
+                        signInAnonymously(auth).then(() => resolve());
+                    }
+                });
+
+                userId = auth.currentUser?.uid || crypto.randomUUID();
+                document.getElementById('user-id-display').textContent = userId;
+                isFirebaseReady = true;
+                console.log(`Firebase Ready. User ID: ${userId}`);
+                
+                setupRealtimeListener();
+
+            } catch (error) {
+                console.error("Error initializing Firebase:", error);
+                document.getElementById('user-id-display').textContent = 'Error Inisialisasi';
+                alertMessage('Gagal inisialisasi aplikasi. Cek konsol untuk detail.', 'error');
+            }
+        }
+
+        // --- Gemini API Call Logic with Backoff (Same as previous, only including for completeness) ---
+
+        async function callGeminiAPI(payload) {
+            const model = "gemini-2.5-flash-preview-09-2025";
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${geminiApiKey}`;
+            
+            let attempt = 0;
+            const maxRetries = 5;
+
+            while (attempt < maxRetries) {
+                try {
+                    const response = await fetch(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (response.status === 429 || response.status >= 500) {
+                        const delay = Math.pow(2, attempt) * 1000 + Math.random() * 1000;
+                        console.warn(`Attempt ${attempt + 1} failed with status ${response.status}. Retrying in ${delay}ms.`);
+                        attempt++;
+                        await new Promise(resolve => setTimeout(resolve, delay));
+                        continue;
+                    }
+
+                    if (!response.ok) {
+                        throw new Error(`Gemini API HTTP error! Status: ${response.status}`);
+                    }
+
+                    const result = await response.json();
+                    const text = result.candidates?.[0]?.content?.parts?.[0]?.text;
+
+                    if (!text) {
+                        throw new Error("Gemini API returned no text content.");
+                    }
+
+                    return text;
+
+                } catch (error) {
+                    console.error("Fatal error during Gemini API call:", error);
+                    if (attempt === maxRetries - 1) throw error; 
+                    attempt++;
+                }
+            }
+            throw new Error("Gemini API failed after multiple retries.");
+        }
+
+
+        // --- Real-time Wardrobe Data Logic (Same as previous) ---
+
+        const wardrobeContent = document.getElementById('wardrobe-content');
+        const btnGenerateOutfits = document.getElementById('btn-generate-outfits');
+        const outfitResultsDiv = document.getElementById('outfit-results');
+        const outfitListDiv = document.getElementById('outfit-list');
+        const outfitLoadingDiv = document.getElementById('outfit-loading');
+        const btnVisualizeOutfit = document.getElementById('btn-visualize-outfit');
+        const outfitSlots = document.querySelectorAll('.outfit-slot');
+        
+        let draftOutfit = {
+            Baju: null,
+            Bawah: null, // Celana/Rok
+            Sepatu: null,
+            Hijab: null,
+            Tas: null,
+            Aksesoris: null
+        };
+        
+        function updateDraftUI() {
+            let filledSlots = 0;
+            outfitSlots.forEach(slot => {
+                const category = slot.getAttribute('data-category');
+                const slotStatus = slot.querySelector('.slot-status');
+                const item = draftOutfit[category];
+                
+                if (item) {
+                    slotStatus.textContent = `#${item.id.substring(0, 6)} - ${item.category}`;
+                    slotStatus.classList.remove('text-pink-600');
+                    slotStatus.classList.add('text-green-600', 'font-bold');
+                    slot.classList.add('border-green-500');
+                    slot.classList.remove('border-gray-400', 'hover:border-rose-400');
+                    filledSlots++;
+                } else {
+                    slotStatus.textContent = 'Kosong';
+                    slotStatus.classList.add('text-pink-600');
+                    slotStatus.classList.remove('text-green-600', 'font-bold');
+                    slot.classList.remove('border-green-500');
+                    slot.classList.add('border-gray-400', 'hover:border-rose-400');
+                }
+            });
+            
+            // Enable visualize button if Baju and Bawah (bottoms) are filled
+            if (draftOutfit.Baju && draftOutfit.Bawah) {
+                btnVisualizeOutfit.disabled = false;
+            } else {
+                btnVisualizeOutfit.disabled = true;
+            }
+        }
+
+        function setupRealtimeListener() {
+            if (!isFirebaseReady) return;
+
+            // Firestore path for private user data: /artifacts/{appId}/users/{userId}/wardrobe_items
+            const itemsCollectionRef = collection(db, 'artifacts', appId, 'users', userId, 'wardrobe_items');
+            const q = query(itemsCollectionRef);
+
+            onSnapshot(q, (snapshot) => {
+                wardrobeContent.innerHTML = ''; 
+                wardrobeItems = []; 
+                
+                snapshot.forEach((doc) => {
+                    wardrobeItems.push({ id: doc.id, ...doc.data() });
+                });
+
+                if (wardrobeItems.length === 0) {
+                    wardrobeContent.innerHTML = '<p class="col-span-3 text-center text-gray-500 text-sm py-4">Lemari kosong. Tambahkan item baru!</p>';
+                } else {
+                    wardrobeItems.forEach(item => {
+                        const itemDiv = document.createElement('div');
+                        itemDiv.className = 'wardrobe-item-card bg-white h-24 rounded-lg flex flex-col p-2 text-xs border border-rose-300 shadow-sm transition-all hover:shadow-md cursor-pointer relative';
+                        itemDiv.dataset.itemId = item.id;
+                        itemDiv.dataset.itemCategory = item.category;
+                        
+                        const shortId = item.id.substring(0, 6); 
+                        
+                        let iconName = 'shirt-outline';
+                        if (item.category === 'Sepatu') iconName = 'walk-outline';
+                        else if (item.category === 'Tas') iconName = 'bag-outline';
+                        else if (item.category === 'Aksesoris') iconName = 'diamond-outline';
+                        else if (item.category === 'Hijab') iconName = 'bandage-outline';
+                        else if (item.category === 'Celana' || item.category === 'Rok') iconName = 'cube-outline';
+
+                        itemDiv.innerHTML = `
+                            <button class="select-item-btn absolute top-1 right-1 bg-pink-500 text-white rounded-full p-1 leading-none text-xs hover:bg-pink-600" data-item-id="${item.id}" data-item-category="${item.category}" title="Pilih untuk Draft">
+                                <ion-icon name="add-circle-outline"></ion-icon>
+                            </button>
+                            <div class="flex-grow flex items-center justify-center text-rose-500">
+                                <ion-icon name="${iconName}" class="text-3xl"></ion-icon>
+                            </div>
+                            <p class="truncate font-semibold text-gray-700" title="${item.category || 'Link Produk'}">${item.category || 'Link Produk'}</p>
+                            <a href="${item.link}" target="_blank" class="text-blue-500 hover:text-blue-700 truncate block text-[10px]" title="${item.link}">#${shortId} - Lihat Link</a>
+                        `;
+                        wardrobeContent.appendChild(itemDiv);
+                    });
+                    
+                    // Re-attach listeners for the newly created buttons
+                    document.querySelectorAll('.select-item-btn').forEach(button => {
+                        button.addEventListener('click', handleItemSelection);
+                    });
+                }
+                
+                if (wardrobeItems.length >= 3) {
+                    btnGenerateOutfits.disabled = false;
+                    btnGenerateOutfits.title = 'Klik untuk mendapatkan saran kombinasi pakaian.';
+                } else {
+                    btnGenerateOutfits.disabled = true;
+                    btnGenerateOutfits.title = `Tambahkan ${3 - wardrobeItems.length} item lagi untuk mendapatkan saran gaya.`;
+                }
+
+                updateDraftUI(); // Update draft status after loading
+            }, (error) => {
+                console.error("Error fetching wardrobe items:", error);
+                wardrobeContent.innerHTML = '<p class="col-span-3 text-center text-red-500 text-sm py-4">Gagal memuat item.</p>';
+            });
+        }
+        
+        // Logic to handle item selection for the draft outfit
+        function handleItemSelection(event) {
+            const itemId = event.currentTarget.dataset.itemId;
+            let itemCategory = event.currentTarget.dataset.itemCategory;
+            const item = wardrobeItems.find(i => i.id === itemId);
+            
+            if (!item) return;
+
+            // Map item category to a generic slot category
+            let slotCategory;
+            if (itemCategory === 'Celana' || itemCategory === 'Rok') {
+                slotCategory = 'Bawah';
+            } else if (itemCategory === 'Baju') {
+                slotCategory = 'Baju';
+            } else if (itemCategory === 'Sepatu') {
+                slotCategory = 'Sepatu';
+            } else if (itemCategory === 'Hijab') {
+                slotCategory = 'Hijab';
+            } else if (itemCategory === 'Tas') {
+                slotCategory = 'Tas';
+            } else if (itemCategory === 'Aksesoris') {
+                slotCategory = 'Aksesoris';
+            } else {
+                 alertMessage(`Kategori ${itemCategory} tidak dapat ditempatkan dalam draft kombinasi.`, 'warn');
+                 return;
+            }
+            
+            // Check if the slot is already filled with this item (toggle functionality)
+            if (draftOutfit[slotCategory] && draftOutfit[slotCategory].id === itemId) {
+                // Remove item
+                draftOutfit[slotCategory] = null;
+                alertMessage(`Item ${itemCategory} dihapus dari draft.`, 'info');
+            } else {
+                // Add/Replace item
+                draftOutfit[slotCategory] = item;
+                alertMessage(`Item ${itemCategory} ditambahkan ke slot ${slotCategory}.`, 'success');
+            }
+            
+            updateDraftUI();
+        }
+
+        // Add event listener to handle clicking the Visualize button
+        btnVisualizeOutfit.addEventListener('click', () => {
+             if (btnVisualizeOutfit.disabled) return;
+             
+             const outfitDetails = Object.entries(draftOutfit)
+                .filter(([, item]) => item !== null)
+                .map(([category, item]) => `${category}: ${item.category} (#${item.id.substring(0, 6)}) - Link: ${item.link}`)
+                .join('\n');
+                
+             console.log("Visualisasi Outfit Draft:", draftOutfit);
+             
+             // In a real app, this would trigger the 3D rendering engine to load 
+             // the geometry/textures corresponding to the selected links onto the model.
+             
+             alertMessage('Memulai simulasi 3D Try-On dengan item yang dipilih. (Fitur Simulasi Try-On) sedang dikembangkan.', 'info');
+             
+             // Simulate moving to the result screen
+             simulateLoading(loadingMatch, stepMatchResult);
+
+        });
+
+        
+        // --- Gemini Outfit Generation Function (Same as previous) ---
+        async function generateOutfits() {
+            if (wardrobeItems.length < 3) {
+                alertMessage('Minimal diperlukan 3 item di lemari Anda untuk menghasilkan kombinasi gaya.', 'warn');
+                return;
+            }
+
+            outfitResultsDiv.classList.remove('hidden');
+            outfitListDiv.innerHTML = '';
+            outfitLoadingDiv.classList.remove('hidden');
+            btnGenerateOutfits.disabled = true;
+
+            try {
+                const itemDescriptions = wardrobeItems.map(item => 
+                    `ID: ${item.id.substring(0, 6)}, Kategori: ${item.category}, Link: ${item.link}`
+                ).join('\n');
+                
+                const userQuery = `Berdasarkan daftar item pakaian di lemari saya di bawah, sarankan 3 ide kombinasi pakaian (outfit) yang berbeda. Untuk setiap outfit, tentukan 'name', 'style_description', 'occasion', dan 'items_used' (gunakan ID 6 karakter yang tertera). Item harus mencakup minimal satu Baju dan satu Celana/Rok. Kategori yang tersedia: Baju, Celana, Rok, Sepatu, Hijab, Tas, Aksesoris.\n\nItem Lemari:\n${itemDescriptions}`;
+
+                const payload = {
+                    contents: [{ parts: [{ text: userQuery }] }],
+                    generationConfig: {
+                        responseMimeType: "application/json",
+                        responseSchema: {
+                            type: "OBJECT",
+                            properties: {
+                                "outfits": {
+                                    type: "ARRAY",
+                                    items: {
+                                        type: "OBJECT",
+                                        properties: {
+                                            "name": { "type": "STRING", "description": "Nama outfit yang menarik, misalnya 'Gaya Santai Akhir Pekan'." },
+                                            "style_description": { "type": "STRING", "description": "Deskripsi singkat tentang kombinasi dan nuansa gaya." },
+                                            "occasion": { "type": "STRING", "description": "Acara yang cocok, misalnya 'Pekerjaan/Kantor' atau 'Kencan'." },
+                                            "items_used": {
+                                                "type": "ARRAY",
+                                                "items": { "type": "STRING", "description": "Daftar 6-karakter ID dari item yang digunakan dari lemari." }
+                                            }
+                                        },
+                                        "required": ["name", "style_description", "occasion", "items_used"]
+                                    }
+                                }
+                            }
+                        }
+                    }
+                };
+
+                const jsonString = await callGeminiAPI(payload);
+                const result = JSON.parse(jsonString);
+
+                if (result.outfits && result.outfits.length > 0) {
+                    outfitListDiv.innerHTML = ''; 
+
+                    result.outfits.forEach((outfit, index) => {
+                        const outfitCard = document.createElement('div');
+                        outfitCard.className = 'bg-white p-4 rounded-xl shadow-md border-2 border-fuchsia-100';
+                        
+                        const itemsDetails = outfit.items_used.map(usedId => {
+                            const foundItem = wardrobeItems.find(item => item.id.substring(0, 6) === usedId);
+                            const category = foundItem ? foundItem.category : 'Item';
+                            return `<span class="text-xs text-rose-600 font-medium bg-rose-50 px-2 py-0.5 rounded">${category} (#${usedId})</span>`;
+                        }).join(' ');
+
+                        outfitCard.innerHTML = `
+                            <h5 class="text-lg font-bold text-fuchsia-700 mb-1">${index + 1}. ${outfit.name}</h5>
+                            <p class="text-sm text-gray-700 mb-2">${outfit.style_description}</p>
+                            <div class="flex items-center text-xs text-gray-500 mb-3">
+                                <ion-icon name="calendar-outline" class="mr-1"></ion-icon>
+                                Acara: <span class="font-semibold ml-1">${outfit.occasion}</span>
+                            </div>
+                            <div class="mt-2 pt-2 border-t border-gray-200">
+                                <p class="text-xs font-semibold text-gray-600 mb-1">Item Digunakan:</p>
+                                <div class="flex flex-wrap gap-1">${itemsDetails}</div>
+                            </div>
+                        `;
+                        outfitListDiv.appendChild(outfitCard);
+                    });
+                    alertMessage('Saran gaya dari Gemini AI siap!', 'success');
+                } else {
+                    outfitListDiv.innerHTML = '<p class="text-center text-gray-500 py-4">Gemini tidak dapat menghasilkan saran outfit yang valid dari item yang ada.</p>';
+                }
+
+            } catch (error) {
+                console.error("Error generating outfits:", error);
+                outfitListDiv.innerHTML = '<p class="text-center text-red-500 py-4">Terjadi kesalahan saat memproses saran gaya AI.</p>';
+                alertMessage('Gagal menghasilkan saran gaya AI.', 'error');
+            } finally {
+                outfitLoadingDiv.classList.add('hidden');
+                btnGenerateOutfits.disabled = wardrobeItems.length < 3;
+            }
+        }
+
+        // --- MAIN EVENT LISTENERS ---
+
+        // Get elements
+        const stepWelcome = document.getElementById('step-welcome'); 
+        const startButton = document.getElementById('start-button'); 
+        const step1 = document.getElementById('step-1'); 
+        const loadingScan = document.getElementById('loading-scan');
+        const stepHome = document.getElementById('step-home'); 
+        const loadingMatch = document.getElementById('loading-match');
+        const stepMatchResult = document.getElementById('step-match-result');
+        const scanButton = document.getElementById('scan-button'); 
+        const cancelScanButton = document.getElementById('cancel-scan-button'); 
+        const reScanButton = document.getElementById('re-scan-button'); 
+        const processLinkButton = document.getElementById('process-link-button');
+        const processFotoButton = document.getElementById('process-foto-button');
+        const resetButton = document.getElementById('reset-button');
+        const brandButtons = document.querySelectorAll('.brand-button');
+        const btnAddItem = document.getElementById('btn-add-item');
+        const wardrobeLinkInput = document.getElementById('wardrobe-link-input');
+        const wardrobeTabs = document.querySelectorAll('.wardrobe-tab');
+        const tabLink = document.getElementById('tab-link');
+        const tabFoto = document.getElementById('tab-foto');
+        const inputLink = document.getElementById('input-link');
+        const inputFoto = document.getElementById('input-foto');
+        const categorySelectContainer = document.getElementById('category-select-container');
+        
+        // Feature Elements
+        const featureTitle = document.getElementById('feature-title');
+        const silhouetteContainer = document.getElementById('silhouette-container');
+        const featureButtonsContainer = document.getElementById('feature-buttons-container');
+        const featureButtons = document.querySelectorAll('.feature-button');
+        const featureContents = document.querySelectorAll('.feature-content');
+        const btnBackToFeatures = document.getElementById('btn-back-to-features');
+        const categorySelectButtons = document.querySelectorAll('.category-select-btn');
+        const controlSliders = document.getElementById('3d-height-slider').closest('.bg-gray-100');
+
+
+        const allSections = [stepWelcome, step1, loadingScan, stepHome, loadingMatch, stepMatchResult];
+
+        function showPage(pageToShow) {
+            allSections.forEach(section => {
+                section.classList.add('hidden');
+            });
+            pageToShow.classList.remove('hidden');
+            
+            // Stop 3D renderer when exiting step-home
+            if (pageToShow !== stepHome && renderer) {
+                renderer.dispose();
+                renderer = null;
+                threeContainer.innerHTML = ''; // Clean up DOM
+                bodyMesh = null; 
+                bodyParts = {}; // Clear body parts reference
+            }
+            
+            // Re-initialize 3D animation if entering step-home
+            if (pageToShow === stepHome && !renderer) {
+                const initialMeasurements = {
+                    height: parseFloat(document.getElementById('3d-height-slider').value),
+                    chest: parseFloat(document.getElementById('3d-chest-slider').value),
+                    waist: parseFloat(document.getElementById('3d-waist-slider').value),
+                    hips: parseFloat(document.getElementById('3d-hips-slider').value)
+                };
+                initialize3DModel(initialMeasurements);
+            }
+            
+        }
+        
+        showPage(stepWelcome);
+
+        function simulateLoading(loadingElement, nextElement, callback) {
+            showPage(loadingElement);
+            setTimeout(() => {
+                showPage(nextElement);
+                if (callback) {
+                    callback();
+                }
+            }, 2500); 
+        }
+
+        // --- Camera Navigation Logic ---
+
+        startButton.addEventListener('click', () => { 
+            showPage(step1);
+            startCamera();
+        });
+        
+        reScanButton.addEventListener('click', () => { 
+            showPage(step1); 
+            showFeatureMenu(); 
+            startCamera();
+        });
+
+        cancelScanButton.addEventListener('click', () => {
+             stopCamera();
+             showPage(stepWelcome);
+        });
+        
+        scanButton.addEventListener('click', startCaptureCountdown); 
+        
+        // Handle window resize for 3D canvas
+        window.addEventListener('resize', () => {
+            if (renderer && camera) {
+                const width = threeContainer.clientWidth;
+                const height = threeContainer.clientHeight;
+                camera.aspect = width / height;
+                camera.updateProjectionMatrix();
+                renderer.setSize(width, height);
+            }
+        }, false);
+
+
+        // --- Feature Navigation Logic ---
+
+        function showFeatureContent(targetId) {
+            featureContents.forEach(content => content.classList.add('hidden'));
+            const targetContent = document.getElementById(targetId);
+            if (targetContent) {
+                targetContent.classList.remove('hidden');
+            }
+            featureButtonsContainer.classList.add('hidden');
+            reScanButton.classList.add('hidden'); 
+            silhouetteContainer.classList.add('hidden'); 
+            featureTitle.classList.add('hidden'); 
+            controlSliders.classList.add('hidden'); 
+            btnBackToFeatures.classList.remove('hidden');
+        }
+
+        function showFeatureMenu() {
+            featureContents.forEach(content => content.classList.add('hidden'));
+            featureButtonsContainer.classList.remove('hidden');
+            reScanButton.classList.remove('hidden');
+            silhouetteContainer.classList.remove('hidden');
+            featureTitle.classList.remove('hidden');
+            controlSliders.classList.remove('hidden');
+            btnBackToFeatures.classList.add('hidden');
+            featureTitle.textContent = "Sesuaikan Siluet Tubuh Anda"; 
+        }
+
+        featureButtons.forEach(button => {
+            button.addEventListener('click', () => {
+                const targetId = button.getAttribute('data-target');
+                showFeatureContent(targetId);
+                featureTitle.textContent = "Pilih Fitur Utama"; // Change title when inside a feature
+            });
+        });
+
+        btnBackToFeatures.addEventListener('click', showFeatureMenu);
+
+        // --- Wardrobe & Category Logic ---
+        categorySelectButtons.forEach(button => {
+            button.addEventListener('click', (e) => {
+                e.preventDefault(); 
+                
+                categorySelectButtons.forEach(btn => {
+                    btn.classList.remove('bg-rose-600', 'text-white');
+                    btn.classList.add('bg-gray-200', 'text-gray-700');
+                });
+                
+                button.classList.add('bg-rose-600', 'text-white');
+                button.classList.remove('bg-gray-200', 'text-gray-700');
+                
+                selectedCategory = button.dataset.category;
+            });
+        });
+
+        btnAddItem.addEventListener('click', async () => {
+            const link = wardrobeLinkInput.value.trim();
+            wardrobeLinkInput.classList.remove('border-red-500', 'ring-2', 'ring-red-200'); 
+
+            if (link === '') {
+                alertMessage('Silakan masukkan link produk terlebih dahulu.', 'warn');
+                wardrobeLinkInput.classList.add('border-red-500', 'ring-2', 'ring-red-200');
+                setTimeout(() => wardrobeLinkInput.classList.remove('border-red-500', 'ring-2', 'ring-red-200'), 1500);
+                return;
+            }
+
+            if (!selectedCategory) {
+                alertMessage('Silakan pilih kategori untuk item ini.', 'warn');
+                categorySelectContainer.classList.add('ring-2', 'ring-red-300', 'rounded-lg');
+                setTimeout(() => categorySelectContainer.classList.remove('ring-2', 'ring-red-300', 'rounded-lg'), 1500);
+                return;
+            }
+
+            if (!isFirebaseReady) {
+                alertMessage("Aplikasi belum siap. Harap tunggu sebentar.", 'error');
+                return;
+            }
+            
+            try {
+                // Save to Firestore private data
+                const itemsCollectionRef = collection(db, 'artifacts', appId, 'users', userId, 'wardrobe_items');
+                await addDoc(itemsCollectionRef, {
+                    link: link,
+                    category: selectedCategory, 
+                    timestamp: new Date().toISOString()
+                });
+                
+                wardrobeLinkInput.value = '';
+                alertMessage('Item berhasil ditambahkan ke lemari!', 'success');
+                
+                // Reset category selection
+                selectedCategory = null;
+                categorySelectButtons.forEach(btn => {
+                    btn.classList.remove('bg-rose-600', 'text-white');
+                    btn.classList.add('bg-gray-200', 'text-gray-700');
+                });
+
+            } catch (error) {
+                console.error("Gagal menambahkan item ke Firestore:", error);
+                alertMessage('Gagal menambahkan item. Cek konsol untuk detail.', 'error');
+            }
+        });
+        
+        btnGenerateOutfits.addEventListener('click', generateOutfits);
+
+        wardrobeTabs.forEach(tab => {
+            tab.addEventListener('click', () => {
+                wardrobeTabs.forEach(t => {
+                    t.classList.remove('bg-rose-100', 'text-rose-700');
+                    t.classList.add('bg-gray-100', 'text-gray-600');
+                });
+                tab.classList.add('bg-rose-100', 'text-rose-700');
+                tab.classList.remove('bg-gray-100', 'text-gray-600');
+            });
+        });
+
+
+        tabLink.addEventListener('click', () => {
+            inputLink.classList.remove('hidden');
+            inputFoto.classList.add('hidden');
+            tabLink.classList.add('text-pink-600', 'border-b-2', 'border-pink-600');
+            tabLink.classList.remove('text-gray-500', 'border-b-2', 'border-transparent');
+            tabFoto.classList.add('text-gray-500', 'border-b-2', 'border-transparent');
+            tabFoto.classList.remove('text-pink-600', 'border-pink-600');
+        });
+
+        tabFoto.addEventListener('click', () => {
+            inputFoto.classList.remove('hidden');
+            inputLink.classList.add('hidden');
+            tabFoto.classList.add('text-pink-600', 'border-b-2', 'border-pink-600');
+            tabFoto.classList.remove('text-gray-500', 'border-b-2', 'border-transparent');
+            tabLink.classList.add('text-gray-500', 'border-b-2', 'border-transparent');
+            tabLink.classList.remove('text-pink-600', 'border-pink-600');
+        });
+        tabLink.click(); 
+
+
+        function startMatching() {
+            simulateLoading(loadingMatch, stepMatchResult);
+        }
+        processLinkButton.addEventListener('click', startMatching);
+        processFotoButton.addEventListener('click', startMatching);
+        
+        resetButton.addEventListener('click', () => {
+            showPage(stepHome);
+            showFeatureMenu(); 
+            tabLink.click();
+        });
+
+        brandButtons.forEach(button => {
+            button.addEventListener('click', () => {
+                const brand = button.getAttribute('data-brand');
+                const url = button.getAttribute('data-url');
+                
+                if (url) {
+                    alertMessage(`Mengarahkan ke Virtual Try-On ${brand}.`, 'info');
+                    window.open(url, '_blank');
+                } else {
+                    console.error(`URL tidak ditemukan untuk brand: ${brand}`);
+                }
+            });
+        });
+
+        // Initialize Firebase on window load
+        window.addEventListener('load', initializeFirebase);
+    </script>
+</body>
+</html>
+
